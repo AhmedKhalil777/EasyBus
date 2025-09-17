@@ -1,0 +1,238 @@
+@page "/connections"
+@using EasyBus.Services
+@using EasyBus.Models
+@inject IConnectionService ConnectionService
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject NavigationManager Navigation
+
+<PageTitle>Connections - EasyBus</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge">
+    <div class="d-flex justify-space-between align-center mb-6">
+        <MudText Typo="Typo.h3">
+            <MudIcon Icon="Icons.Material.Filled.Cable" Class="mr-3" />
+            Service Bus Connections
+        </MudText>
+        <MudButton Variant="Variant.Filled" 
+                  Color="Color.Primary" 
+                  StartIcon="Icons.Material.Filled.Add"
+                  OnClick="@(() => Navigation.NavigateTo("/connections/add"))">
+            Add Connection
+        </MudButton>
+    </div>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+    }
+    else if (_connections.Any())
+    {
+        <MudGrid>
+            @foreach (var connection in _connections)
+            {
+                <MudItem xs="12" md="6" lg="4">
+                    <MudCard Class="connection-card" Elevation="4">
+                        <MudCardHeader>
+                            <CardHeaderContent>
+                                <div class="d-flex justify-space-between align-center">
+                                    <MudText Typo="Typo.h6">@connection.Name</MudText>
+                                    <MudChip Size="Size.Small" 
+                                           Color="connection.IsActive ? Color.Success : Color.Default">
+                                        @(connection.IsActive ? "Active" : "Inactive")
+                                    </MudChip>
+                                </div>
+                            </CardHeaderContent>
+                            <CardHeaderActions>
+                                <MudMenu Icon="Icons.Material.Filled.MoreVert">
+                                    <MudMenuItem OnClick="() => EditConnection(connection.Id)">
+                                        <div class="d-flex align-center">
+                                            <MudIcon Icon="Icons.Material.Filled.Edit" Class="mr-2" />
+                                            Edit
+                                        </div>
+                                    </MudMenuItem>
+                                    <MudMenuItem OnClick="() => TestConnection(connection)">
+                                        <div class="d-flex align-center">
+                                            <MudIcon Icon="Icons.Material.Filled.NetworkCheck" Class="mr-2" />
+                                            Test
+                                        </div>
+                                    </MudMenuItem>
+                                    <MudDivider />
+                                    <MudMenuItem OnClick="() => DeleteConnection(connection)">
+                                        <div class="d-flex align-center" style="color: var(--mud-palette-error);">
+                                            <MudIcon Icon="Icons.Material.Filled.Delete" Class="mr-2" />
+                                            Delete
+                                        </div>
+                                    </MudMenuItem>
+                                </MudMenu>
+                            </CardHeaderActions>
+                        </MudCardHeader>
+                        
+                        <MudCardContent>
+                            @if (!string.IsNullOrEmpty(connection.Description))
+                            {
+                                <MudText Typo="Typo.body2" Class="mb-3">@connection.Description</MudText>
+                            }
+                            
+                            <div class="mb-2">
+                                <MudText Typo="Typo.caption" Class="text-muted">
+                                    <strong>Endpoint:</strong> @(connection.Endpoint ?? "N/A")
+                                </MudText>
+                            </div>
+                            
+                            <div class="mb-2">
+                                <MudText Typo="Typo.caption" Class="text-muted">
+                                    <strong>Key Name:</strong> @(connection.SharedAccessKeyName ?? "N/A")
+                                </MudText>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <MudText Typo="Typo.caption" Class="text-muted">
+                                    <strong>Created:</strong> @connection.CreatedAt.ToString("MMM dd, yyyy HH:mm")
+                                </MudText>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <MudText Typo="Typo.caption" Class="text-muted">
+                                    <strong>Last Used:</strong> @(connection.LastUsed?.ToString("MMM dd, yyyy HH:mm") ?? "Never")
+                                </MudText>
+                            </div>
+                        </MudCardContent>
+                        
+                        <MudCardActions>
+                            <MudButton Variant="Variant.Text" 
+                                     Color="Color.Primary"
+                                     StartIcon="Icons.Material.Filled.Visibility"
+                                     OnClick="() => ViewConnection(connection)">
+                                View Details
+                            </MudButton>
+                            <MudSpacer />
+                            <MudButton Variant="Variant.Text" 
+                                     Color="Color.Secondary"
+                                     StartIcon="Icons.Material.Filled.Queue"
+                                     OnClick="() => ViewQueues(connection)">
+                                Queues
+                            </MudButton>
+                            <MudButton Variant="Variant.Text" 
+                                     Color="Color.Info"
+                                     StartIcon="Icons.Material.Filled.Topic"
+                                     OnClick="() => ViewTopics(connection)">
+                                Topics
+                            </MudButton>
+                        </MudCardActions>
+                    </MudCard>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+    else
+    {
+        <MudCard Elevation="4" Class="pa-8 text-center">
+            <MudIcon Icon="Icons.Material.Filled.Cable" Size="Size.Large" Class="mb-4" Style="font-size: 4rem; opacity: 0.5;" />
+            <MudText Typo="Typo.h5" Class="mb-4">No Connections Found</MudText>
+            <MudText Typo="Typo.body1" Class="mb-6">
+                You haven't configured any Azure Service Bus connections yet. 
+                Get started by adding your first connection.
+            </MudText>
+            <MudButton Variant="Variant.Filled" 
+                      Color="Color.Primary" 
+                      Size="Size.Large"
+                      StartIcon="Icons.Material.Filled.Add"
+                      OnClick="@(() => Navigation.NavigateTo("/connections/add"))">
+                Add Your First Connection
+            </MudButton>
+        </MudCard>
+    }
+</MudContainer>
+
+@code {
+    private List<ServiceBusConnection> _connections = new();
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadConnections();
+    }
+
+    private async Task LoadConnections()
+    {
+        try
+        {
+            _loading = true;
+            _connections = await ConnectionService.GetAllConnectionsAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading connections: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void EditConnection(int connectionId)
+    {
+        Navigation.NavigateTo($"/connections/edit/{connectionId}");
+    }
+
+    private void ViewConnection(ServiceBusConnection connection)
+    {
+        Navigation.NavigateTo($"/connections/{connection.Id}");
+    }
+
+    private void ViewQueues(ServiceBusConnection connection)
+    {
+        Navigation.NavigateTo($"/queues?connectionId={connection.Id}");
+    }
+
+    private void ViewTopics(ServiceBusConnection connection)
+    {
+        Navigation.NavigateTo($"/topics?connectionId={connection.Id}");
+    }
+
+    private async Task TestConnection(ServiceBusConnection connection)
+    {
+        try
+        {
+            var isValid = await ConnectionService.TestConnectionAsync(connection.ConnectionString);
+            if (isValid)
+            {
+                Snackbar.Add($"Connection '{connection.Name}' is valid!", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add($"Connection '{connection.Name}' failed validation.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error testing connection: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task DeleteConnection(ServiceBusConnection connection)
+    {
+        var parameters = new DialogParameters<ConfirmDialog>();
+        parameters.Add(x => x.ContentText, $"Are you sure you want to delete the connection '{connection.Name}'? This action cannot be undone.");
+        parameters.Add(x => x.ButtonText, "Delete");
+        parameters.Add(x => x.Color, Color.Error);
+
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("Confirm Delete", parameters);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            try
+            {
+                await ConnectionService.DeleteConnectionAsync(connection.Id);
+                Snackbar.Add($"Connection '{connection.Name}' deleted successfully.", Severity.Success);
+                await LoadConnections();
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"Error deleting connection: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+}

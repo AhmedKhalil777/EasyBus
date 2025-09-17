@@ -1,0 +1,44 @@
+<MudNavMenu>
+    <MudText Typo="Typo.h6" Class="px-4 pt-4">Azure Service Bus</MudText>
+    <MudDivider Class="my-2" />
+    
+    <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="Icons.Material.Filled.Dashboard">
+        Dashboard
+    </MudNavLink>
+    
+    <MudNavGroup Text="Connections" Icon="Icons.Material.Filled.Cable" Expanded="true">
+        <MudNavLink Href="/connections" Icon="Icons.Material.Filled.List">
+            View Connections
+        </MudNavLink>
+        <MudNavLink Href="/connections/add" Icon="Icons.Material.Filled.Add">
+            Add Connection
+        </MudNavLink>
+    </MudNavGroup>
+    
+    <MudNavGroup Text="Entities" Icon="Icons.Material.Filled.Storage" Expanded="false">
+        <MudNavLink Href="/queues" Icon="Icons.Material.Filled.Queue">
+            Queues
+        </MudNavLink>
+        <MudNavLink Href="/topics" Icon="Icons.Material.Filled.Topic">
+            Topics
+        </MudNavLink>
+    </MudNavGroup>
+    
+    <MudNavGroup Text="Messages" Icon="Icons.Material.Filled.Message" Expanded="false">
+        <MudNavLink Href="/messages/send" Icon="Icons.Material.Filled.Send">
+            Send Message
+        </MudNavLink>
+        <MudNavLink Href="/messages/receive" Icon="Icons.Material.Filled.Download">
+            Receive Messages
+        </MudNavLink>
+        <MudNavLink Href="/messages/peek" Icon="Icons.Material.Filled.Preview">
+            Peek Messages
+        </MudNavLink>
+    </MudNavGroup>
+    
+    <MudDivider Class="my-2" />
+    
+    <MudNavLink Href="/about" Icon="Icons.Material.Filled.Info">
+        About
+    </MudNavLink>
+</MudNavMenu>

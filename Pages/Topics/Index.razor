@@ -1,0 +1,362 @@
+@page "/topics"
+@using EasyBus.Services
+@using EasyBus.Models
+@inject IConnectionService ConnectionService
+@inject IServiceBusService ServiceBusService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>Topics - EasyBus</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge">
+    <div class="d-flex justify-space-between align-center mb-6">
+        <MudText Typo="Typo.h3">
+            <MudIcon Icon="Icons.Material.Filled.Topic" Class="mr-3" />
+            Service Bus Topics
+        </MudText>
+        <div>
+            <MudButton Variant="Variant.Outlined"
+                     Color="Color.Secondary"
+                     StartIcon="Icons.Material.Filled.Refresh"
+                     OnClick="LoadTopics"
+                     Disabled="_loading"
+                     Class="mr-3">
+                Refresh
+            </MudButton>
+        </div>
+    </div>
+
+    <!-- Connection Selector -->
+    <MudCard Class="mb-6" Elevation="2">
+        <MudCardContent>
+            <MudSelect T="ServiceBusConnection" 
+                     @bind-Value="_selectedConnection" 
+                     Label="Select Connection"
+                     Variant="Variant.Outlined"
+                     AnchorOrigin="Origin.BottomCenter"
+                     TransformOrigin="Origin.TopCenter">
+                @foreach (var connection in _connections)
+                {
+                    <MudSelectItem Value="connection">@connection.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudCardContent>
+    </MudCard>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+    }
+    else if (_selectedConnection == null)
+    {
+        <MudAlert Severity="Severity.Info">
+            Please select a connection to view topics.
+        </MudAlert>
+    }
+    else if (_topics.Any())
+    {
+        <MudDataGrid Items="_topics" 
+                   Filterable="true" 
+                   SortMode="SortMode.Multiple" 
+                   Groupable="false"
+                   T="ServiceBusEntity"
+                   Elevation="4">
+            <Columns>
+                <PropertyColumn Property="x => x.Name" Title="Topic Name">
+                    <CellTemplate>
+                        <div class="d-flex align-center">
+                            <MudIcon Icon="Icons.Material.Filled.Topic" Size="Size.Small" Class="mr-2" />
+                            <MudText Typo="Typo.body2">@context.Item.Name</MudText>
+                        </div>
+                    </CellTemplate>
+                </PropertyColumn>
+                
+                <PropertyColumn Property="x => x.Status" Title="Status">
+                    <CellTemplate>
+                        <MudChip Size="Size.Small" 
+                               Color="@(context.Item.Status == "Active" ? Color.Success : Color.Default)">
+                            @context.Item.Status
+                        </MudChip>
+                    </CellTemplate>
+                </PropertyColumn>
+                
+                <PropertyColumn Property="x => x.SizeInBytes" Title="Size">
+                    <CellTemplate>
+                        @FormatBytes(context.Item.SizeInBytes)
+                    </CellTemplate>
+                </PropertyColumn>
+                
+                <PropertyColumn Property="x => x.RequiresDuplicateDetection" Title="Duplicate Detection">
+                    <CellTemplate>
+                        <MudIcon Icon="@(context.Item.RequiresDuplicateDetection ? Icons.Material.Filled.Check : Icons.Material.Filled.Close)"
+                               Color="@(context.Item.RequiresDuplicateDetection ? Color.Success : Color.Default)"
+                               Size="Size.Small" />
+                    </CellTemplate>
+                </PropertyColumn>
+                
+                <PropertyColumn Property="x => x.CreatedAt" Title="Created">
+                    <CellTemplate>
+                        @context.Item.CreatedAt.ToString("MMM dd, yyyy")
+                    </CellTemplate>
+                </PropertyColumn>
+                
+                <TemplateColumn Title="Actions" Sortable="false" Filterable="false">
+                    <CellTemplate>
+                        <MudButtonGroup>
+                            <MudButton Size="Size.Small" 
+                                     Variant="Variant.Text" 
+                                     Color="Color.Primary"
+                                     StartIcon="Icons.Material.Filled.Subscriptions"
+                                     OnClick="() => ViewSubscriptions(context.Item)">
+                                Subscriptions
+                            </MudButton>
+                            <MudButton Size="Size.Small" 
+                                     Variant="Variant.Text" 
+                                     Color="Color.Secondary"
+                                     StartIcon="Icons.Material.Filled.Send"
+                                     OnClick="() => SendMessage(context.Item)">
+                                Send
+                            </MudButton>
+                            <MudMenu Icon="Icons.Material.Filled.MoreVert" Size="Size.Small">
+                                <MudMenuItem OnClick="() => ViewDetails(context.Item)">
+                                    <div class="d-flex align-center">
+                                        <MudIcon Icon="Icons.Material.Filled.Info" Size="Size.Small" Class="mr-2" />
+                                        Details
+                                    </div>
+                                </MudMenuItem>
+                                <MudDivider />
+                                <MudMenuItem OnClick="() => DeleteTopic(context.Item)">
+                                    <div class="d-flex align-center" style="color: var(--mud-palette-error);">
+                                        <MudIcon Icon="Icons.Material.Filled.Delete" Size="Size.Small" Class="mr-2" />
+                                        Delete
+                                    </div>
+                                </MudMenuItem>
+                            </MudMenu>
+                        </MudButtonGroup>
+                    </CellTemplate>
+                </TemplateColumn>
+            </Columns>
+        </MudDataGrid>
+
+        @if (_selectedTopic != null && _subscriptions.Any())
+        {
+            <MudCard Class="mt-6" Elevation="4">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">
+                            <MudIcon Icon="Icons.Material.Filled.Subscriptions" Class="mr-2" />
+                            Subscriptions for '@_selectedTopic.Name'
+                        </MudText>
+                    </CardHeaderContent>
+                    <CardHeaderActions>
+                        <MudIconButton Icon="Icons.Material.Filled.Close" 
+                                     Color="Color.Default"
+                                     OnClick="() => { _selectedTopic = null; _subscriptions.Clear(); }" />
+                    </CardHeaderActions>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudDataGrid Items="_subscriptions" 
+                               T="ServiceBusEntity"
+                               Dense="true">
+                        <Columns>
+                            <PropertyColumn Property="x => x.Name" Title="Subscription Name">
+                                <CellTemplate>
+                                    <div class="d-flex align-center">
+                                        <MudIcon Icon="Icons.Material.Filled.Subscriptions" Size="Size.Small" Class="mr-2" />
+                                        <MudText Typo="Typo.body2">@context.Item.Name</MudText>
+                                    </div>
+                                </CellTemplate>
+                            </PropertyColumn>
+                            
+                            <PropertyColumn Property="x => x.Status" Title="Status">
+                                <CellTemplate>
+                                    <MudChip Size="Size.Small" 
+                                           Color="@(context.Item.Status == "Active" ? Color.Success : Color.Default)">
+                                        @context.Item.Status
+                                    </MudChip>
+                                </CellTemplate>
+                            </PropertyColumn>
+                            
+                            <PropertyColumn Property="x => x.ActiveMessageCount" Title="Active Messages" />
+                            <PropertyColumn Property="x => x.DeadLetterMessageCount" Title="Dead Letter" />
+                            <PropertyColumn Property="x => x.MessageCount" Title="Total Messages" />
+                            
+                            <TemplateColumn Title="Actions" Sortable="false" Filterable="false">
+                                <CellTemplate>
+                                    <MudButtonGroup>
+                                        <MudButton Size="Size.Small" 
+                                                 Variant="Variant.Text" 
+                                                 Color="Color.Primary"
+                                                 StartIcon="Icons.Material.Filled.Message"
+                                                 OnClick="() => ViewSubscriptionMessages(context.Item)">
+                                            Messages
+                                        </MudButton>
+                                    </MudButtonGroup>
+                                </CellTemplate>
+                            </TemplateColumn>
+                        </Columns>
+                    </MudDataGrid>
+                </MudCardContent>
+            </MudCard>
+        }
+    }
+    else
+    {
+        <MudCard Elevation="4" Class="pa-8 text-center">
+            <MudIcon Icon="Icons.Material.Filled.Topic" Size="Size.Large" Class="mb-4" Style="font-size: 4rem; opacity: 0.5;" />
+            <MudText Typo="Typo.h5" Class="mb-4">No Topics Found</MudText>
+            <MudText Typo="Typo.body1" Class="mb-6">
+                @if (_selectedConnection != null)
+                {
+                    <span>No topics found in the selected Service Bus namespace.</span>
+                }
+                else
+                {
+                    <span>Select a connection to view topics.</span>
+                }
+            </MudText>
+        </MudCard>
+    }
+</MudContainer>
+
+@code {
+    private List<ServiceBusConnection> _connections = new();
+    private List<ServiceBusEntity> _topics = new();
+    private List<ServiceBusEntity> _subscriptions = new();
+    private ServiceBusConnection? _selectedConnection;
+    private ServiceBusEntity? _selectedTopic;
+    private bool _loading = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadConnections();
+        
+        // Check if connection ID is provided in query string
+        var uri = new Uri(Navigation.Uri);
+        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        if (int.TryParse(query["connectionId"], out var connectionId))
+        {
+            _selectedConnection = _connections.FirstOrDefault(c => c.Id == connectionId);
+            if (_selectedConnection != null)
+            {
+                await LoadTopics();
+            }
+        }
+    }
+
+    private async Task LoadConnections()
+    {
+        try
+        {
+            _connections = await ConnectionService.GetAllConnectionsAsync();
+            _connections = _connections.Where(c => c.IsActive).ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading connections: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task LoadTopics()
+    {
+        if (_selectedConnection == null) return;
+
+        try
+        {
+            _loading = true;
+            _topics = await ServiceBusService.GetTopicsAsync(_selectedConnection.ConnectionString);
+            await ConnectionService.UpdateLastUsedAsync(_selectedConnection.Id);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading topics: {ex.Message}", Severity.Error);
+            _topics.Clear();
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_selectedConnection != null)
+        {
+            await LoadTopics();
+        }
+    }
+
+    private string FormatBytes(long bytes)
+    {
+        string[] sizes = { "B", "KB", "MB", "GB", "TB" };
+        int order = 0;
+        double size = bytes;
+        while (size >= 1024 && order < sizes.Length - 1)
+        {
+            order++;
+            size = size / 1024;
+        }
+        return $"{size:0.##} {sizes[order]}";
+    }
+
+    private async Task ViewSubscriptions(ServiceBusEntity topic)
+    {
+        if (_selectedConnection == null) return;
+
+        try
+        {
+            _selectedTopic = topic;
+            _subscriptions = await ServiceBusService.GetSubscriptionsAsync(_selectedConnection.ConnectionString, topic.Name);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading subscriptions: {ex.Message}", Severity.Error);
+            _subscriptions.Clear();
+        }
+    }
+
+    private void SendMessage(ServiceBusEntity topic)
+    {
+        Navigation.NavigateTo($"/messages/send?connection={_selectedConnection?.Id}&entity={topic.Name}&type=Topic");
+    }
+
+    private void ViewSubscriptionMessages(ServiceBusEntity subscription)
+    {
+        Navigation.NavigateTo($"/messages/peek?connection={_selectedConnection?.Id}&entity={_selectedTopic?.Name}/{subscription.Name}&type=Subscription");
+    }
+
+    private void ViewDetails(ServiceBusEntity topic)
+    {
+        // Implement topic details view
+        Snackbar.Add($"Topic details for '{topic.Name}' - Feature coming soon!", Severity.Info);
+    }
+
+    private async Task DeleteTopic(ServiceBusEntity topic)
+    {
+        if (_selectedConnection == null) return;
+
+        // Implement delete confirmation dialog
+        var confirmed = await Task.FromResult(false); // Placeholder for confirmation dialog
+        
+        if (confirmed)
+        {
+            try
+            {
+                var success = await ServiceBusService.DeleteTopicAsync(_selectedConnection.ConnectionString, topic.Name);
+                if (success)
+                {
+                    Snackbar.Add($"Topic '{topic.Name}' deleted successfully.", Severity.Success);
+                    await LoadTopics();
+                }
+                else
+                {
+                    Snackbar.Add($"Failed to delete topic '{topic.Name}'.", Severity.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"Error deleting topic: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+}

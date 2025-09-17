@@ -1,0 +1,65 @@
+@namespace EasyBus.Shared
+@inject IJSRuntime JSRuntime
+
+<MudThemeProvider @ref="@_mudThemeProvider" Theme="_theme" IsDarkMode="true" />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="1">
+        <MudIconButton Icon="Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@((e) => DrawerToggle())" />
+        <MudSpacer />
+        <MudText Typo="Typo.h5" Class="ml-3">EasyBus</MudText>
+        <MudSpacer />
+        <MudIconButton Icon="Icons.Material.Filled.Brightness4" Color="Color.Inherit" OnClick="@((e) => DarkModeToggle())" />
+    </MudAppBar>
+    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="2">
+        <NavMenu />
+    </MudDrawer>
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="pa-6">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    [Parameter] public RenderFragment? Body { get; set; }
+    
+    private bool _drawerOpen = true;
+    private bool _isDarkMode = true;
+    private MudThemeProvider _mudThemeProvider = null!;
+
+    private MudTheme _theme = new()
+    {
+        Palette = new PaletteLight()
+        {
+            Primary = Colors.Blue.Default,
+            Secondary = Colors.Green.Accent4,
+            AppbarBackground = Colors.Blue.Default,
+        },
+        PaletteDark = new PaletteDark()
+        {
+            Primary = Colors.Blue.Lighten1,
+            Secondary = Colors.Green.Accent4,
+            AppbarBackground = Colors.Grey.Darken4,
+            Surface = Colors.Grey.Darken4,
+            Background = Colors.Grey.Darken4,
+            BackgroundGrey = Colors.Grey.Darken3,
+            DrawerBackground = Colors.Grey.Darken4,
+            DrawerText = Colors.Shades.White,
+            Success = Colors.Green.Accent3
+        }
+    };
+
+    private void DrawerToggle()
+    {
+        _drawerOpen = !_drawerOpen;
+    }
+
+    private Task DarkModeToggle()
+    {
+        _isDarkMode = !_isDarkMode;
+        return Task.CompletedTask;
+    }
+}

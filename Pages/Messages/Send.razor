@@ -1,0 +1,357 @@
+@page "/messages/send"
+@using EasyBus.Services
+@using EasyBus.Models
+@using System.ComponentModel.DataAnnotations
+@inject IConnectionService ConnectionService
+@inject IMessageService MessageService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>Send Message - EasyBus</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large">
+    <MudText Typo="Typo.h3" Class="mb-6">
+        <MudIcon Icon="Icons.Material.Filled.Send" Class="mr-3" />
+        Send Message
+    </MudText>
+
+    <MudCard Elevation="4">
+        <MudCardContent>
+            <EditForm Model="_model" OnValidSubmit="SendMessage">
+                <DataAnnotationsValidator />
+                
+                <MudGrid>
+                    <!-- Connection Selection -->
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="ServiceBusConnection" 
+                                 @bind-Value="_selectedConnection" 
+                                 Label="Connection"
+                                 Variant="Variant.Outlined"
+                                 Required="true"
+                                 For="@(() => _selectedConnection)">
+                            @foreach (var connection in _connections)
+                            {
+                                <MudSelectItem Value="connection">@connection.Name</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                    
+                    <!-- Entity Type Selection -->
+                    <MudItem xs="12" md="6">
+                        <MudSelect T="EntityType" 
+                                 @bind-Value="_model.EntityType" 
+                                 Label="Entity Type"
+                                 Variant="Variant.Outlined"
+                                 Required="true"
+                                 For="@(() => _model.EntityType)">
+                            <MudSelectItem Value="EntityType.Queue">Queue</MudSelectItem>
+                            <MudSelectItem Value="EntityType.Topic">Topic</MudSelectItem>
+                        </MudSelect>
+                    </MudItem>
+                    
+                    <!-- Entity Name -->
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="_model.EntityName"
+                                    Label="@(_model.EntityType == EntityType.Queue ? "Queue Name" : "Topic Name")"
+                                    Variant="Variant.Outlined"
+                                    Required="true"
+                                    For="@(() => _model.EntityName)" />
+                    </MudItem>
+                    
+                    <!-- Message Properties -->
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="_model.Subject"
+                                    Label="Subject (Optional)"
+                                    Variant="Variant.Outlined"
+                                    For="@(() => _model.Subject)" />
+                    </MudItem>
+                    
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="_model.CorrelationId"
+                                    Label="Correlation ID (Optional)"
+                                    Variant="Variant.Outlined"
+                                    For="@(() => _model.CorrelationId)" />
+                    </MudItem>
+                    
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="_model.SessionId"
+                                    Label="Session ID (Optional)"
+                                    Variant="Variant.Outlined"
+                                    For="@(() => _model.SessionId)" />
+                    </MudItem>
+                    
+                    <MudItem xs="12" md="6">
+                        <MudTextField @bind-Value="_model.ContentType"
+                                    Label="Content Type (Optional)"
+                                    Variant="Variant.Outlined"
+                                    Placeholder="application/json"
+                                    For="@(() => _model.ContentType)" />
+                    </MudItem>
+                    
+                    <!-- Message Body -->
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="_model.MessageBody"
+                                    Label="Message Body"
+                                    Variant="Variant.Outlined"
+                                    Lines="8"
+                                    Required="true"
+                                    For="@(() => _model.MessageBody)" />
+                    </MudItem>
+                    
+                    <!-- Application Properties -->
+                    <MudItem xs="12">
+                        <MudText Typo="Typo.h6" Class="mb-3">Application Properties</MudText>
+                        <MudDivider Class="mb-3" />
+                        
+                        @for (int i = 0; i < _model.Properties.Count; i++)
+                        {
+                            var index = i;
+                            <div class="d-flex align-center mb-2">
+                                <MudTextField @bind-Value="_model.Properties[index].Key"
+                                            Label="Key"
+                                            Variant="Variant.Outlined"
+                                            Class="flex-grow-1 mr-2" />
+                                <MudTextField @bind-Value="_model.Properties[index].Value"
+                                            Label="Value"
+                                            Variant="Variant.Outlined"
+                                            Class="flex-grow-1 mr-2" />
+                                <MudIconButton Icon="Icons.Material.Filled.Remove"
+                                             Color="Color.Error"
+                                             OnClick="() => RemoveProperty(index)" />
+                            </div>
+                        }
+                        
+                        <MudButton Variant="Variant.Text"
+                                 Color="Color.Primary"
+                                 StartIcon="Icons.Material.Filled.Add"
+                                 OnClick="AddProperty"
+                                 Class="mt-2">
+                            Add Property
+                        </MudButton>
+                    </MudItem>
+                    
+                    <!-- Bulk Send Options -->
+                    <MudItem xs="12">
+                        <MudDivider Class="my-4" />
+                        <MudText Typo="Typo.h6" Class="mb-3">Bulk Send Options</MudText>
+                        
+                        <MudSwitch @bind-Value="_model.EnableBulkSend"
+                                 Label="Enable Bulk Send"
+                                 Color="Color.Primary" />
+                        
+                        @if (_model.EnableBulkSend)
+                        {
+                            <MudNumericField @bind-Value="_model.MessageCount"
+                                           Label="Number of Messages"
+                                           Variant="Variant.Outlined"
+                                           Min="1"
+                                           Max="1000"
+                                           Class="mt-3" />
+                            
+                            <MudAlert Severity="Severity.Info" Class="mt-3">
+                                This will send @_model.MessageCount copies of the message above.
+                            </MudAlert>
+                        }
+                    </MudItem>
+                </MudGrid>
+                
+                <MudDivider Class="my-6" />
+                
+                <div class="d-flex justify-space-between">
+                    <MudButton Variant="Variant.Text"
+                             StartIcon="Icons.Material.Filled.ArrowBack"
+                             OnClick="@(() => Navigation.NavigateTo("/"))">
+                        Back
+                    </MudButton>
+                    
+                    <div>
+                        <MudButton Variant="Variant.Outlined"
+                                 Color="Color.Secondary"
+                                 StartIcon="Icons.Material.Filled.Clear"
+                                 OnClick="ClearForm"
+                                 Class="mr-3">
+                            Clear
+                        </MudButton>
+                        
+                        <MudButton ButtonType="ButtonType.Submit"
+                                 Variant="Variant.Filled"
+                                 Color="Color.Primary"
+                                 StartIcon="Icons.Material.Filled.Send"
+                                 Disabled="_sending">
+                            @if (_sending)
+                            {
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                                <span class="ml-2">Sending...</span>
+                            }
+                            else
+                            {
+                                <span>Send Message@(_model.EnableBulkSend ? "s" : "")</span>
+                            }
+                        </MudButton>
+                    </div>
+                </div>
+            </EditForm>
+        </MudCardContent>
+    </MudCard>
+</MudContainer>
+
+@code {
+    public class SendMessageModel
+    {
+        [Required]
+        public string EntityName { get; set; } = string.Empty;
+        
+        [Required]
+        public EntityType EntityType { get; set; } = EntityType.Queue;
+        
+        [Required]
+        public string MessageBody { get; set; } = string.Empty;
+        
+        public string? Subject { get; set; }
+        public string? CorrelationId { get; set; }
+        public string? SessionId { get; set; }
+        public string? ContentType { get; set; }
+        
+        public List<PropertyModel> Properties { get; set; } = new();
+        
+        public bool EnableBulkSend { get; set; } = false;
+        public int MessageCount { get; set; } = 1;
+    }
+    
+    public class PropertyModel
+    {
+        public string Key { get; set; } = string.Empty;
+        public string Value { get; set; } = string.Empty;
+    }
+
+    private List<ServiceBusConnection> _connections = new();
+    private ServiceBusConnection? _selectedConnection;
+    private SendMessageModel _model = new();
+    private bool _sending = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadConnections();
+        
+        // Parse query parameters
+        var uri = new Uri(Navigation.Uri);
+        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        
+        if (int.TryParse(query["connection"], out var connectionId))
+        {
+            _selectedConnection = _connections.FirstOrDefault(c => c.Id == connectionId);
+        }
+        
+        if (!string.IsNullOrEmpty(query["entity"]))
+        {
+            _model.EntityName = query["entity"]!;
+        }
+        
+        if (Enum.TryParse<EntityType>(query["type"], out var entityType))
+        {
+            _model.EntityType = entityType;
+        }
+        
+        // Add one empty property by default
+        AddProperty();
+    }
+
+    private async Task LoadConnections()
+    {
+        try
+        {
+            _connections = await ConnectionService.GetAllConnectionsAsync();
+            _connections = _connections.Where(c => c.IsActive).ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading connections: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task SendMessage()
+    {
+        if (_selectedConnection == null)
+        {
+            Snackbar.Add("Please select a connection", Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            _sending = true;
+
+            // Prepare application properties
+            var properties = _model.Properties
+                .Where(p => !string.IsNullOrEmpty(p.Key))
+                .ToDictionary(p => p.Key, p => (object)p.Value);
+
+            bool success;
+
+            if (_model.EnableBulkSend && _model.MessageCount > 1)
+            {
+                var messageBodies = Enumerable.Repeat(_model.MessageBody, _model.MessageCount).ToList();
+                success = await MessageService.SendBatchMessagesAsync(
+                    _selectedConnection.ConnectionString,
+                    _model.EntityName,
+                    _model.EntityType,
+                    messageBodies);
+                
+                if (success)
+                {
+                    Snackbar.Add($"Successfully sent {_model.MessageCount} messages!", Severity.Success);
+                }
+            }
+            else
+            {
+                success = await MessageService.SendMessageAsync(
+                    _selectedConnection.ConnectionString,
+                    _model.EntityName,
+                    _model.EntityType,
+                    _model.MessageBody,
+                    properties.Any() ? properties : null);
+                
+                if (success)
+                {
+                    Snackbar.Add("Message sent successfully!", Severity.Success);
+                }
+            }
+
+            if (!success)
+            {
+                Snackbar.Add("Failed to send message(s)", Severity.Error);
+            }
+            else
+            {
+                await ConnectionService.UpdateLastUsedAsync(_selectedConnection.Id);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error sending message: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _sending = false;
+        }
+    }
+
+    private void AddProperty()
+    {
+        _model.Properties.Add(new PropertyModel());
+    }
+
+    private void RemoveProperty(int index)
+    {
+        if (index >= 0 && index < _model.Properties.Count)
+        {
+            _model.Properties.RemoveAt(index);
+        }
+    }
+
+    private void ClearForm()
+    {
+        _model = new SendMessageModel();
+        AddProperty();
+    }
+}

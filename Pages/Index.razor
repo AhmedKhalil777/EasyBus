@@ -1,0 +1,257 @@
+@page "/"
+@using EasyBus.Services
+@using EasyBus.Models
+@inject IConnectionService ConnectionService
+@inject IServiceBusService ServiceBusService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>Dashboard - EasyBus</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge">
+    <MudText Typo="Typo.h3" Class="mb-6">
+        <MudIcon Icon="Icons.Material.Filled.Dashboard" Class="mr-3" />
+        Dashboard
+    </MudText>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+    }
+
+    <!-- Stats Cards -->
+    <MudGrid Class="mb-6">
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Class="stats-card" Elevation="4">
+                <MudCardContent>
+                    <div class="d-flex justify-space-between">
+                        <div>
+                            <MudText Typo="Typo.body2" Class="mb-2">Total Connections</MudText>
+                            <MudText Typo="Typo.h4">@_connections.Count</MudText>
+                        </div>
+                        <MudIcon Icon="Icons.Material.Filled.Cable" Size="Size.Large" />
+                    </div>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Class="queue-card" Elevation="4">
+                <MudCardContent>
+                    <div class="d-flex justify-space-between">
+                        <div>
+                            <MudText Typo="Typo.body2" Class="mb-2">Total Queues</MudText>
+                            <MudText Typo="Typo.h4">@_totalQueues</MudText>
+                        </div>
+                        <MudIcon Icon="Icons.Material.Filled.Queue" Size="Size.Large" />
+                    </div>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Class="topic-card" Elevation="4">
+                <MudCardContent>
+                    <div class="d-flex justify-space-between">
+                        <div>
+                            <MudText Typo="Typo.body2" Class="mb-2">Total Topics</MudText>
+                            <MudText Typo="Typo.h4">@_totalTopics</MudText>
+                        </div>
+                        <MudIcon Icon="Icons.Material.Filled.Topic" Size="Size.Large" />
+                    </div>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Class="message-card" Elevation="4">
+                <MudCardContent>
+                    <div class="d-flex justify-space-between">
+                        <div>
+                            <MudText Typo="Typo.body2" Class="mb-2">Total Messages</MudText>
+                            <MudText Typo="Typo.h4">@_totalMessages</MudText>
+                        </div>
+                        <MudIcon Icon="Icons.Material.Filled.Message" Size="Size.Large" />
+                    </div>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    </MudGrid>
+
+    <!-- Recent Connections -->
+    <MudCard Class="mb-6" Elevation="4">
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h6">
+                    <MudIcon Icon="Icons.Material.Filled.Cable" Class="mr-2" />
+                    Recent Connections
+                </MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <MudButton Variant="Variant.Filled" 
+                          Color="Color.Primary" 
+                          StartIcon="Icons.Material.Filled.Add"
+                          OnClick="@(() => Navigation.NavigateTo("/connections/add"))">
+                    Add Connection
+                </MudButton>
+            </CardHeaderActions>
+        </MudCardHeader>
+        <MudCardContent>
+            @if (_connections.Any())
+            {
+                <MudGrid>
+                    @foreach (var connection in _connections.Take(6))
+                    {
+                        <MudItem xs="12" sm="6" md="4">
+                            <MudCard Class="connection-card" Elevation="2" Style="cursor: pointer;"
+                                   @onclick="() => SelectConnection(connection)">
+                                <MudCardContent>
+                                    <div class="d-flex justify-space-between align-center mb-2">
+                                        <MudText Typo="Typo.h6">@connection.Name</MudText>
+                                        <MudChip Size="Size.Small" 
+                                               Color="connection.IsActive ? Color.Success : Color.Default">
+                                            @(connection.IsActive ? "Active" : "Inactive")
+                                        </MudChip>
+                                    </div>
+                                    
+                                    @if (!string.IsNullOrEmpty(connection.Description))
+                                    {
+                                        <MudText Typo="Typo.body2" Class="mb-2">@connection.Description</MudText>
+                                    }
+                                    
+                                    <MudText Typo="Typo.caption" Class="text-muted">
+                                        @if (!string.IsNullOrEmpty(connection.Endpoint))
+                                        {
+                                            <div>@connection.Endpoint</div>
+                                        }
+                                        <div>Last used: @(connection.LastUsed?.ToString("MMM dd, yyyy HH:mm") ?? "Never")</div>
+                                    </MudText>
+                                </MudCardContent>
+                            </MudCard>
+                        </MudItem>
+                    }
+                </MudGrid>
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Info" Class="my-4">
+                    No connections configured yet. 
+                    <MudLink Href="/connections/add">Add your first connection</MudLink> to get started.
+                </MudAlert>
+            }
+        </MudCardContent>
+    </MudCard>
+
+    <!-- Quick Actions -->
+    <MudCard Elevation="4">
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h6">
+                    <MudIcon Icon="Icons.Material.Filled.Bolt" Class="mr-2" />
+                    Quick Actions
+                </MudText>
+            </CardHeaderContent>
+        </MudCardHeader>
+        <MudCardContent>
+            <MudGrid>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudButton Variant="Variant.Outlined" 
+                              Color="Color.Primary" 
+                              FullWidth="true"
+                              StartIcon="Icons.Material.Filled.Queue"
+                              OnClick="@(() => Navigation.NavigateTo("/queues"))">
+                        View Queues
+                    </MudButton>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudButton Variant="Variant.Outlined" 
+                              Color="Color.Secondary" 
+                              FullWidth="true"
+                              StartIcon="Icons.Material.Filled.Topic"
+                              OnClick="@(() => Navigation.NavigateTo("/topics"))">
+                        View Topics
+                    </MudButton>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudButton Variant="Variant.Outlined" 
+                              Color="Color.Info" 
+                              FullWidth="true"
+                              StartIcon="Icons.Material.Filled.Send"
+                              OnClick="@(() => Navigation.NavigateTo("/messages/send"))">
+                        Send Message
+                    </MudButton>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudButton Variant="Variant.Outlined" 
+                              Color="Color.Success" 
+                              FullWidth="true"
+                              StartIcon="Icons.Material.Filled.Preview"
+                              OnClick="@(() => Navigation.NavigateTo("/messages/peek"))">
+                        Peek Messages
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </MudCardContent>
+    </MudCard>
+
+    <!-- Activity Log -->
+    <ActivityLogComponent />
+</MudContainer>
+
+@code {
+    private List<ServiceBusConnection> _connections = new();
+    private bool _loading = true;
+    private int _totalQueues = 0;
+    private int _totalTopics = 0;
+    private long _totalMessages = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _connections = await ConnectionService.GetAllConnectionsAsync();
+            await LoadStatistics();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading dashboard: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadStatistics()
+    {
+        foreach (var connection in _connections.Where(c => c.IsActive))
+        {
+            try
+            {
+                var queues = await ServiceBusService.GetQueuesAsync(connection.ConnectionString);
+                var topics = await ServiceBusService.GetTopicsAsync(connection.ConnectionString);
+                
+                _totalQueues += queues.Count;
+                _totalTopics += topics.Count;
+                _totalMessages += queues.Sum(q => q.MessageCount) + topics.Sum(t => t.MessageCount);
+            }
+            catch
+            {
+                // Ignore connection errors for statistics
+            }
+        }
+    }
+
+    private async Task SelectConnection(ServiceBusConnection connection)
+    {
+        try
+        {
+            await ConnectionService.UpdateLastUsedAsync(connection.Id);
+            Navigation.NavigateTo($"/connections/{connection.Id}");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+    }
+}

@@ -1,0 +1,271 @@
+@using EasyBus.Services
+@using EasyBus.Models
+@inject IActivityService ActivityService
+@inject IJSRuntime JSRuntime
+@implements IDisposable
+
+<MudCard Elevation="4">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <div class="d-flex align-center">
+                <MudIcon Icon="Icons.Material.Filled.History" Class="mr-2" />
+                <MudText Typo="Typo.h6">Connection Activity Log</MudText>
+                <MudSpacer />
+                <MudChip Size="Size.Small" Color="Color.Info">Live</MudChip>
+            </div>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudIconButton Icon="Icons.Material.Filled.Refresh" 
+                         Color="Color.Default" 
+                         OnClick="RefreshActivities"
+                         Size="Size.Small" />
+            <MudIconButton Icon="@(_isAutoRefresh ? Icons.Material.Filled.Pause : Icons.Material.Filled.PlayArrow)" 
+                         Color="@(_isAutoRefresh ? Color.Warning : Color.Success)" 
+                         OnClick="ToggleAutoRefresh"
+                         Size="Size.Small" />
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        @if (_loading)
+        {
+            <div class="d-flex justify-center pa-4">
+                <MudProgressCircular Indeterminate="true" />
+            </div>
+        }
+        else if (_activities.Any())
+        {
+            <div class="activity-log" style="max-height: 400px; overflow-y: auto;">
+                @foreach (var activity in _activities.Take(20))
+                {
+                    <div class="activity-item d-flex align-center pa-2 @(activity.IsSuccess ? "" : "error-item")" 
+                         style="border-bottom: 1px solid var(--mud-palette-divider);">
+                        
+                        <MudAvatar Size="Size.Small" 
+                                 Color="@GetActivityColor(activity.ActivityType, activity.IsSuccess)" 
+                                 Class="mr-3">
+                            <MudIcon Icon="@GetActivityIcon(activity.ActivityType)" Size="Size.Small" />
+                        </MudAvatar>
+                        
+                        <div class="flex-grow-1">
+                            <div class="d-flex align-center">
+                                <MudText Typo="Typo.body2" Class="mr-2">
+                                    <strong>@activity.ConnectionName</strong>
+                                </MudText>
+                                <MudChip Size="Size.Small" 
+                                       Color="@GetActivityColor(activity.ActivityType, activity.IsSuccess)"
+                                       Variant="Variant.Text">
+                                    @GetActivityTypeText(activity.ActivityType)
+                                </MudChip>
+                                @if (!string.IsNullOrEmpty(activity.EntityName))
+                                {
+                                    <MudChip Size="Size.Small" Color="Color.Default" Variant="Variant.Text" Class="ml-1">
+                                        @activity.EntityName
+                                    </MudChip>
+                                }
+                            </div>
+                            
+                            <MudText Typo="Typo.caption" Class="text-muted">
+                                @activity.Description
+                            </MudText>
+                            
+                            @if (!activity.IsSuccess && !string.IsNullOrEmpty(activity.ErrorMessage))
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Error" Class="mt-1">
+                                    <MudIcon Icon="Icons.Material.Filled.Error" Size="Size.Small" Class="mr-1" />
+                                    @activity.ErrorMessage
+                                </MudText>
+                            }
+                        </div>
+                        
+                        <div class="ml-auto">
+                            <MudText Typo="Typo.caption" Class="text-muted">
+                                @FormatTimeAgo(activity.Timestamp)
+                            </MudText>
+                        </div>
+                    </div>
+                }
+            </div>
+            
+            @if (_activities.Count > 20)
+            {
+                <div class="text-center pa-2">
+                    <MudText Typo="Typo.caption" Class="text-muted">
+                        Showing latest 20 of @_activities.Count activities
+                    </MudText>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="text-center pa-4">
+                <MudIcon Icon="Icons.Material.Filled.History" Size="Size.Large" Style="opacity: 0.5;" />
+                <MudText Typo="Typo.body1" Class="mt-2">No activities yet</MudText>
+                <MudText Typo="Typo.caption" Class="text-muted">
+                    Connection activities will appear here
+                </MudText>
+            </div>
+        }
+    </MudCardContent>
+</MudCard>
+
+<style>
+.activity-log {
+    font-family: 'Roboto Mono', monospace;
+}
+
+.activity-item {
+    transition: background-color 0.3s ease;
+}
+
+.activity-item:hover {
+    background-color: var(--mud-palette-action-hover);
+}
+
+.error-item {
+    border-left: 3px solid var(--mud-palette-error);
+}
+</style>
+
+@code {
+    private List<ConnectionActivity> _activities = new();
+    private bool _loading = true;
+    private bool _isAutoRefresh = true;
+    private Timer? _refreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshActivities();
+        
+        if (_isAutoRefresh)
+        {
+            StartAutoRefresh();
+        }
+    }
+
+    private async Task RefreshActivities()
+    {
+        try
+        {
+            _loading = true;
+            _activities = await ActivityService.GetRecentActivitiesAsync(50);
+        }
+        catch (Exception)
+        {
+            // Handle error silently for now
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ToggleAutoRefresh()
+    {
+        _isAutoRefresh = !_isAutoRefresh;
+        
+        if (_isAutoRefresh)
+        {
+            StartAutoRefresh();
+        }
+        else
+        {
+            StopAutoRefresh();
+        }
+    }
+
+    private void StartAutoRefresh()
+    {
+        _refreshTimer?.Dispose();
+        _refreshTimer = new Timer(async _ => 
+        {
+            await InvokeAsync(RefreshActivities);
+        }, null, TimeSpan.Zero, TimeSpan.FromSeconds(5));
+    }
+
+    private void StopAutoRefresh()
+    {
+        _refreshTimer?.Dispose();
+        _refreshTimer = null;
+    }
+
+    private Color GetActivityColor(ActivityType activityType, bool isSuccess)
+    {
+        if (!isSuccess) return Color.Error;
+        
+        return activityType switch
+        {
+            ActivityType.ConnectionCreated => Color.Success,
+            ActivityType.ConnectionUpdated => Color.Info,
+            ActivityType.ConnectionDeleted => Color.Warning,
+            ActivityType.ConnectionTested => Color.Secondary,
+            ActivityType.ConnectionUsed => Color.Primary,
+            ActivityType.QueueAccessed => Color.Primary,
+            ActivityType.TopicAccessed => Color.Secondary,
+            ActivityType.MessageSent => Color.Success,
+            ActivityType.MessageReceived => Color.Info,
+            ActivityType.MessagePeeked => Color.Default,
+            ActivityType.Error => Color.Error,
+            _ => Color.Default
+        };
+    }
+
+    private string GetActivityIcon(ActivityType activityType)
+    {
+        return activityType switch
+        {
+            ActivityType.ConnectionCreated => Icons.Material.Filled.Add,
+            ActivityType.ConnectionUpdated => Icons.Material.Filled.Edit,
+            ActivityType.ConnectionDeleted => Icons.Material.Filled.Delete,
+            ActivityType.ConnectionTested => Icons.Material.Filled.NetworkCheck,
+            ActivityType.ConnectionUsed => Icons.Material.Filled.Cable,
+            ActivityType.QueueAccessed => Icons.Material.Filled.Queue,
+            ActivityType.TopicAccessed => Icons.Material.Filled.Topic,
+            ActivityType.MessageSent => Icons.Material.Filled.Send,
+            ActivityType.MessageReceived => Icons.Material.Filled.Download,
+            ActivityType.MessagePeeked => Icons.Material.Filled.Preview,
+            ActivityType.Error => Icons.Material.Filled.Error,
+            _ => Icons.Material.Filled.Circle
+        };
+    }
+
+    private string GetActivityTypeText(ActivityType activityType)
+    {
+        return activityType switch
+        {
+            ActivityType.ConnectionCreated => "Created",
+            ActivityType.ConnectionUpdated => "Updated",
+            ActivityType.ConnectionDeleted => "Deleted",
+            ActivityType.ConnectionTested => "Tested",
+            ActivityType.ConnectionUsed => "Used",
+            ActivityType.QueueAccessed => "Queue",
+            ActivityType.TopicAccessed => "Topic",
+            ActivityType.MessageSent => "Sent",
+            ActivityType.MessageReceived => "Received",
+            ActivityType.MessagePeeked => "Peeked",
+            ActivityType.Error => "Error",
+            _ => activityType.ToString()
+        };
+    }
+
+    private string FormatTimeAgo(DateTime timestamp)
+    {
+        var timeAgo = DateTime.UtcNow - timestamp;
+        
+        if (timeAgo.TotalMinutes < 1)
+            return "Just now";
+        if (timeAgo.TotalMinutes < 60)
+            return $"{(int)timeAgo.TotalMinutes}m ago";
+        if (timeAgo.TotalHours < 24)
+            return $"{(int)timeAgo.TotalHours}h ago";
+        if (timeAgo.TotalDays < 7)
+            return $"{(int)timeAgo.TotalDays}d ago";
+        
+        return timestamp.ToString("MMM dd, HH:mm");
+    }
+
+    public void Dispose()
+    {
+        StopAutoRefresh();
+    }
+}

@@ -1,0 +1,401 @@
+@page "/messages/peek"
+@page "/messages/receive"
+@using EasyBus.Services
+@using EasyBus.Models
+@using Newtonsoft.Json
+@inject IConnectionService ConnectionService
+@inject IMessageService MessageService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>@(_isReceive ? "Receive" : "Peek") Messages - EasyBus</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge">
+    <div class="d-flex justify-space-between align-center mb-6">
+        <MudText Typo="Typo.h3">
+            <MudIcon Icon="@(_isReceive ? Icons.Material.Filled.Download : Icons.Material.Filled.Preview)" Class="mr-3" />
+            @(_isReceive ? "Receive" : "Peek") Messages
+        </MudText>
+        <MudButton Variant="Variant.Outlined"
+                 Color="Color.Secondary"
+                 StartIcon="Icons.Material.Filled.Refresh"
+                 OnClick="LoadMessages"
+                 Disabled="_loading">
+            Refresh
+        </MudButton>
+    </div>
+
+    <MudCard Class="mb-6" Elevation="2">
+        <MudCardContent>
+            <MudGrid AlignItems="Center">
+                <MudItem xs="12" md="3">
+                    <MudSelect T="ServiceBusConnection" 
+                             @bind-Value="_selectedConnection" 
+                             Label="Connection"
+                             Variant="Variant.Outlined"
+                             Dense="true">
+                        @foreach (var connection in _connections)
+                        {
+                            <MudSelectItem Value="connection">@connection.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                
+                <MudItem xs="12" md="2">
+                    <MudSelect T="EntityType" 
+                             @bind-Value="_entityType" 
+                             Label="Type"
+                             Variant="Variant.Outlined"
+                             Dense="true">
+                        <MudSelectItem Value="EntityType.Queue">Queue</MudSelectItem>
+                        <MudSelectItem Value="EntityType.Topic">Topic/Subscription</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                
+                <MudItem xs="12" md="3">
+                    <MudTextField @bind-Value="_entityName"
+                                Label="@(_entityType == EntityType.Queue ? "Queue Name" : "Topic/Subscription")"
+                                Variant="Variant.Outlined"
+                                Dense="true"
+                                HelperText="@(_entityType == EntityType.Topic ? "Format: TopicName/SubscriptionName" : "")" />
+                </MudItem>
+                
+                <MudItem xs="12" md="2">
+                    <MudNumericField @bind-Value="_maxMessages"
+                                   Label="Max Messages"
+                                   Variant="Variant.Outlined"
+                                   Dense="true"
+                                   Min="1"
+                                   Max="100" />
+                </MudItem>
+                
+                <MudItem xs="12" md="2">
+                    <MudButton Variant="Variant.Filled"
+                             Color="Color.Primary"
+                             FullWidth="true"
+                             StartIcon="@(_isReceive ? Icons.Material.Filled.Download : Icons.Material.Filled.Preview)"
+                             OnClick="LoadMessages"
+                             Disabled="_loading || _selectedConnection == null || string.IsNullOrEmpty(_entityName)">
+                        @(_isReceive ? "Receive" : "Peek")
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+            
+            @if (_isReceive)
+            {
+                <MudAlert Severity="Severity.Warning" Class="mt-3">
+                    <strong>Warning:</strong> Receiving messages will remove them from the queue/subscription. Use peek to view messages without removing them.
+                </MudAlert>
+            }
+        </MudCardContent>
+    </MudCard>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+    }
+    else if (_messages.Any())
+    {
+        <MudCard Elevation="4">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6">
+                        Messages (@_messages.Count)
+                    </MudText>
+                </CardHeaderContent>
+                <CardHeaderActions>
+                    <MudButton Variant="Variant.Text"
+                             Color="Color.Error"
+                             StartIcon="Icons.Material.Filled.Clear"
+                             OnClick="ClearMessages">
+                        Clear
+                    </MudButton>
+                </CardHeaderActions>
+            </MudCardHeader>
+            <MudCardContent>
+                <MudExpansionPanels Elevation="2">
+                    @foreach (var (message, index) in _messages.Select((m, i) => (m, i)))
+                    {
+                        <MudExpansionPanel>
+                            <TitleContent>
+                                <div class="d-flex align-center">
+                                    <MudIcon Icon="Icons.Material.Filled.Message" Class="mr-3" />
+                                    <div class="flex-grow-1">
+                                        <MudText Typo="Typo.body1">
+                                            @(!string.IsNullOrEmpty(message.Subject) ? message.Subject : $"Message {index + 1}")
+                                        </MudText>
+                                        <MudText Typo="Typo.caption" Class="text-muted">
+                                            ID: @message.MessageId | Enqueued: @message.EnqueuedTime.ToString("MMM dd, yyyy HH:mm:ss")
+                                        </MudText>
+                                    </div>
+                                    <MudChip Size="Size.Small" 
+                                           Color="@(message.DeliveryCount > 1 ? Color.Warning : Color.Default)">
+                                        Delivery: @message.DeliveryCount
+                                    </MudChip>
+                                </div>
+                            </TitleContent>
+                            <ChildContent>
+                                <MudGrid>
+                                    <!-- Message Properties -->
+                                    <MudItem xs="12" md="6">
+                                        <MudText Typo="Typo.h6" Class="mb-3">Properties</MudText>
+                                        <MudDivider Class="mb-3" />
+                                        
+                                        <div class="mb-2">
+                                            <MudText Typo="Typo.caption" Class="text-muted">Message ID</MudText>
+                                            <MudText Typo="Typo.body2">@message.MessageId</MudText>
+                                        </div>
+                                        
+                                        @if (!string.IsNullOrEmpty(message.CorrelationId))
+                                        {
+                                            <div class="mb-2">
+                                                <MudText Typo="Typo.caption" Class="text-muted">Correlation ID</MudText>
+                                                <MudText Typo="Typo.body2">@message.CorrelationId</MudText>
+                                            </div>
+                                        }
+                                        
+                                        @if (!string.IsNullOrEmpty(message.SessionId))
+                                        {
+                                            <div class="mb-2">
+                                                <MudText Typo="Typo.caption" Class="text-muted">Session ID</MudText>
+                                                <MudText Typo="Typo.body2">@message.SessionId</MudText>
+                                            </div>
+                                        }
+                                        
+                                        @if (!string.IsNullOrEmpty(message.ContentType))
+                                        {
+                                            <div class="mb-2">
+                                                <MudText Typo="Typo.caption" Class="text-muted">Content Type</MudText>
+                                                <MudText Typo="Typo.body2">@message.ContentType</MudText>
+                                            </div>
+                                        }
+                                        
+                                        <div class="mb-2">
+                                            <MudText Typo="Typo.caption" Class="text-muted">Sequence Number</MudText>
+                                            <MudText Typo="Typo.body2">@message.SequenceNumber</MudText>
+                                        </div>
+                                        
+                                        <div class="mb-2">
+                                            <MudText Typo="Typo.caption" Class="text-muted">Enqueued Time</MudText>
+                                            <MudText Typo="Typo.body2">@message.EnqueuedTime.ToString("yyyy-MM-dd HH:mm:ss")</MudText>
+                                        </div>
+                                        
+                                        @if (message.ExpiresAt.HasValue)
+                                        {
+                                            <div class="mb-2">
+                                                <MudText Typo="Typo.caption" Class="text-muted">Expires At</MudText>
+                                                <MudText Typo="Typo.body2">@message.ExpiresAt.Value.ToString("yyyy-MM-dd HH:mm:ss")</MudText>
+                                            </div>
+                                        }
+                                        
+                                        <!-- Application Properties -->
+                                        @if (message.ApplicationProperties.Any())
+                                        {
+                                            <MudText Typo="Typo.h6" Class="mb-3 mt-4">Application Properties</MudText>
+                                            <MudDivider Class="mb-3" />
+                                            
+                                            @foreach (var prop in message.ApplicationProperties)
+                                            {
+                                                <div class="mb-2">
+                                                    <MudText Typo="Typo.caption" Class="text-muted">@prop.Key</MudText>
+                                                    <MudText Typo="Typo.body2">@prop.Value</MudText>
+                                                </div>
+                                            }
+                                        }
+                                    </MudItem>
+                                    
+                                    <!-- Message Body -->
+                                    <MudItem xs="12" md="6">
+                                        <MudText Typo="Typo.h6" Class="mb-3">Message Body</MudText>
+                                        <MudDivider Class="mb-3" />
+                                        
+                                        <MudTabs Elevation="2" Rounded="true" Centered="true">
+                                            <MudTabPanel Text="Raw">
+                                                <MudTextField Value="@message.Body"
+                                                            Lines="12"
+                                                            Variant="Variant.Outlined"
+                                                            ReadOnly="true"
+                                                            Class="mt-3" />
+                                            </MudTabPanel>
+                                            <MudTabPanel Text="JSON">
+                                                <div class="message-json mt-3">
+                                                    @FormatJson(message.Body)
+                                                </div>
+                                            </MudTabPanel>
+                                        </MudTabs>
+                                    </MudItem>
+                                </MudGrid>
+                                
+                                @if (_isReceive)
+                                {
+                                    <MudDivider Class="my-4" />
+                                    <div class="d-flex justify-end">
+                                        <MudButton Variant="Variant.Text"
+                                                 Color="Color.Warning"
+                                                 StartIcon="Icons.Material.Filled.Undo"
+                                                 Class="mr-2">
+                                            Abandon
+                                        </MudButton>
+                                        <MudButton Variant="Variant.Text"
+                                                 Color="Color.Error"
+                                                 StartIcon="Icons.Material.Filled.Delete"
+                                                 Class="mr-2">
+                                            Dead Letter
+                                        </MudButton>
+                                        <MudButton Variant="Variant.Filled"
+                                                 Color="Color.Success"
+                                                 StartIcon="Icons.Material.Filled.Done">
+                                            Complete
+                                        </MudButton>
+                                    </div>
+                                }
+                            </ChildContent>
+                        </MudExpansionPanel>
+                    }
+                </MudExpansionPanels>
+            </MudCardContent>
+        </MudCard>
+    }
+    else if (_hasSearched)
+    {
+        <MudCard Elevation="4" Class="pa-8 text-center">
+            <MudIcon Icon="Icons.Material.Filled.Message" Size="Size.Large" Class="mb-4" Style="font-size: 4rem; opacity: 0.5;" />
+            <MudText Typo="Typo.h5" Class="mb-4">No Messages Found</MudText>
+            <MudText Typo="Typo.body1">
+                No messages were found in the specified @(_entityType == EntityType.Queue ? "queue" : "topic/subscription").
+            </MudText>
+        </MudCard>
+    }
+    else
+    {
+        <MudCard Elevation="4" Class="pa-8 text-center">
+            <MudIcon Icon="@(_isReceive ? Icons.Material.Filled.Download : Icons.Material.Filled.Preview)" Size="Size.Large" Class="mb-4" Style="font-size: 4rem; opacity: 0.5;" />
+            <MudText Typo="Typo.h5" Class="mb-4">Ready to @(_isReceive ? "Receive" : "Peek") Messages</MudText>
+            <MudText Typo="Typo.body1">
+                Select a connection and entity, then click "@(_isReceive ? "Receive" : "Peek")" to view messages.
+            </MudText>
+        </MudCard>
+    }
+</MudContainer>
+
+@code {
+    private bool _isReceive => Navigation.Uri.Contains("/messages/receive");
+    
+    private List<ServiceBusConnection> _connections = new();
+    private List<ServiceBusMessage> _messages = new();
+    private ServiceBusConnection? _selectedConnection;
+    private EntityType _entityType = EntityType.Queue;
+    private string _entityName = string.Empty;
+    private int _maxMessages = 10;
+    private bool _loading = false;
+    private bool _hasSearched = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadConnections();
+        
+        // Parse query parameters
+        var uri = new Uri(Navigation.Uri);
+        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        
+        if (int.TryParse(query["connection"], out var connectionId))
+        {
+            _selectedConnection = _connections.FirstOrDefault(c => c.Id == connectionId);
+        }
+        
+        if (!string.IsNullOrEmpty(query["entity"]))
+        {
+            _entityName = query["entity"]!;
+        }
+        
+        if (Enum.TryParse<EntityType>(query["type"], out var entityType))
+        {
+            _entityType = entityType;
+        }
+    }
+
+    private async Task LoadConnections()
+    {
+        try
+        {
+            _connections = await ConnectionService.GetAllConnectionsAsync();
+            _connections = _connections.Where(c => c.IsActive).ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading connections: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task LoadMessages()
+    {
+        if (_selectedConnection == null || string.IsNullOrEmpty(_entityName))
+        {
+            Snackbar.Add("Please select a connection and entity name", Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            _loading = true;
+            _hasSearched = true;
+            _messages.Clear();
+
+            if (_isReceive)
+            {
+                _messages = await MessageService.ReceiveMessagesAsync(
+                    _selectedConnection.ConnectionString,
+                    _entityName,
+                    _entityType,
+                    _maxMessages,
+                    false); // Don't auto-complete
+            }
+            else
+            {
+                _messages = await MessageService.PeekMessagesAsync(
+                    _selectedConnection.ConnectionString,
+                    _entityName,
+                    _entityType,
+                    _maxMessages);
+            }
+
+            await ConnectionService.UpdateLastUsedAsync(_selectedConnection.Id);
+            
+            if (_messages.Any())
+            {
+                Snackbar.Add($"Loaded {_messages.Count} message(s)", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("No messages found", Severity.Info);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading messages: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void ClearMessages()
+    {
+        _messages.Clear();
+        _hasSearched = false;
+    }
+
+    private string FormatJson(string json)
+    {
+        try
+        {
+            var parsed = JsonConvert.DeserializeObject(json);
+            return JsonConvert.SerializeObject(parsed, Formatting.Indented);
+        }
+        catch
+        {
+            return json; // Return original if not valid JSON
+        }
+    }
+}

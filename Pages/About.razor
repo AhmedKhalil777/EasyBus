@@ -1,0 +1,126 @@
+@page "/about"
+
+<PageTitle>About - EasyBus</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Medium">
+    <MudText Typo="Typo.h3" Class="mb-6">
+        <MudIcon Icon="Icons.Material.Filled.Info" Class="mr-3" />
+        About EasyBus
+    </MudText>
+
+    <MudCard Elevation="4" Class="mb-6">
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5">EasyBus - Azure Service Bus Manager</MudText>
+            </CardHeaderContent>
+        </MudCardHeader>
+        <MudCardContent>
+            <MudText Typo="Typo.body1" Class="mb-4">
+                EasyBus is a comprehensive Blazor Server application designed to simplify the management 
+                and interaction with Azure Service Bus resources. Built with modern web technologies and 
+                a focus on user experience, it provides an intuitive interface for developers and administrators 
+                to work with Service Bus queues, topics, and messages.
+            </MudText>
+            
+            <MudDivider Class="my-4" />
+            
+            <MudText Typo="Typo.h6" Class="mb-3">Key Features</MudText>
+            <MudList>
+                <MudListItem Icon="Icons.Material.Filled.Cable">
+                    <MudText>Manage multiple Azure Service Bus connections with secure storage</MudText>
+                </MudListItem>
+                <MudListItem Icon="Icons.Material.Filled.Queue">
+                    <MudText>View and manage Service Bus queues with detailed statistics</MudText>
+                </MudListItem>
+                <MudListItem Icon="Icons.Material.Filled.Topic">
+                    <MudText>Browse topics and subscriptions with comprehensive information</MudText>
+                </MudListItem>
+                <MudListItem Icon="Icons.Material.Filled.Message">
+                    <MudText>Send, receive, and peek messages with full property support</MudText>
+                </MudListItem>
+                <MudListItem Icon="Icons.Material.Filled.DarkMode">
+                    <MudText>Beautiful dark mode interface with Material Design</MudText>
+                </MudListItem>
+                <MudListItem Icon="Icons.Material.Filled.Security">
+                    <MudText>Secure connection string storage with encrypted database</MudText>
+                </MudListItem>
+                <MudListItem Icon="Icons.Material.Filled.Batch">
+                    <MudText>Bulk message operations for efficient testing</MudText>
+                </MudListItem>
+                <MudListItem Icon="Icons.Material.Filled.Analytics">
+                    <MudText>Real-time statistics and monitoring dashboard</MudText>
+                </MudListItem>
+            </MudList>
+        </MudCardContent>
+    </MudCard>
+
+    <MudCard Elevation="4" Class="mb-6">
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h6">Technology Stack</MudText>
+            </CardHeaderContent>
+        </MudCardHeader>
+        <MudCardContent>
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudText Typo="Typo.subtitle1" Class="mb-2">Frontend</MudText>
+                    <MudChip Size="Size.Small" Class="ma-1">Blazor Server</MudChip>
+                    <MudChip Size="Size.Small" Class="ma-1">MudBlazor</MudChip>
+                    <MudChip Size="Size.Small" Class="ma-1">Material Design</MudChip>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudText Typo="Typo.subtitle1" Class="mb-2">Backend</MudText>
+                    <MudChip Size="Size.Small" Class="ma-1">ASP.NET Core 8</MudChip>
+                    <MudChip Size="Size.Small" Class="ma-1">Entity Framework Core</MudChip>
+                    <MudChip Size="Size.Small" Class="ma-1">SQLite</MudChip>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudText Typo="Typo.subtitle1" Class="mb-2">Azure Integration</MudText>
+                    <MudChip Size="Size.Small" Class="ma-1">Azure Service Bus</MudChip>
+                    <MudChip Size="Size.Small" Class="ma-1">Azure SDK</MudChip>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudText Typo="Typo.subtitle1" Class="mb-2">Logging</MudText>
+                    <MudChip Size="Size.Small" Class="ma-1">Serilog</MudChip>
+                    <MudChip Size="Size.Small" Class="ma-1">Structured Logging</MudChip>
+                </MudItem>
+            </MudGrid>
+        </MudCardContent>
+    </MudCard>
+
+    <MudCard Elevation="4">
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h6">Getting Started</MudText>
+            </CardHeaderContent>
+        </MudCardHeader>
+        <MudCardContent>
+            <MudList>
+                <MudListItem>
+                    <div class="d-flex align-center">
+                        <MudAvatar Color="Color.Primary" Size="Size.Small" Class="mr-3">1</MudAvatar>
+                        <MudText>Add your first Azure Service Bus connection using the connection string from Azure Portal</MudText>
+                    </div>
+                </MudListItem>
+                <MudListItem>
+                    <div class="d-flex align-center">
+                        <MudAvatar Color="Color.Primary" Size="Size.Small" Class="mr-3">2</MudAvatar>
+                        <MudText>Browse queues and topics in your Service Bus namespace</MudText>
+                    </div>
+                </MudListItem>
+                <MudListItem>
+                    <div class="d-flex align-center">
+                        <MudAvatar Color="Color.Primary" Size="Size.Small" Class="mr-3">3</MudAvatar>
+                        <MudText>Send test messages or peek existing messages</MudText>
+                    </div>
+                </MudListItem>
+                <MudListItem>
+                    <div class="d-flex align-center">
+                        <MudAvatar Color="Color.Primary" Size="Size.Small" Class="mr-3">4</MudAvatar>
+                        <MudText>Monitor message statistics and manage your Service Bus resources</MudText>
+                    </div>
+                </MudListItem>
+            </MudList>
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

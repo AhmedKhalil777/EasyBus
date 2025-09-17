@@ -1,0 +1,304 @@
+@page "/connections/add"
+@page "/connections/edit/{ConnectionId:int}"
+@using EasyBus.Services
+@using EasyBus.Models
+@using System.ComponentModel.DataAnnotations
+@inject IConnectionService ConnectionService
+@inject IActivityService ActivityService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>@(_isEdit ? "Edit" : "Add") Connection - EasyBus</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Medium">
+    <MudText Typo="Typo.h3" Class="mb-6">
+        <MudIcon Icon="Icons.Material.Filled.Cable" Class="mr-3" />
+        @(_isEdit ? "Edit" : "Add") Service Bus Connection
+    </MudText>
+
+    <MudCard Elevation="4">
+        <MudCardContent>
+            <EditForm Model="_model" OnValidSubmit="HandleValidSubmit">
+                <DataAnnotationsValidator />
+                
+                <MudGrid>
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="_model.Name"
+                                    Label="Connection Name"
+                                    Variant="Variant.Outlined"
+                                    Required="true"
+                                    HelperText="A friendly name for this connection"
+                                    For="@(() => _model.Name)" />
+                    </MudItem>
+                    
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="_model.Description"
+                                    Label="Description"
+                                    Variant="Variant.Outlined"
+                                    Lines="2"
+                                    HelperText="Optional description for this connection"
+                                    For="@(() => _model.Description)" />
+                    </MudItem>
+                    
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="_model.ConnectionString"
+                                    Label="Connection String"
+                                    Variant="Variant.Outlined"
+                                    Lines="3"
+                                    Required="true"
+                                    HelperText="Azure Service Bus connection string"
+                                    For="@(() => _model.ConnectionString)"
+                                    InputType="@(_showConnectionString ? InputType.Text : InputType.Password)"
+                                    Adornment="Adornment.End"
+                                    AdornmentIcon="@(_showConnectionString ? Icons.Material.Filled.Visibility : Icons.Material.Filled.VisibilityOff)"
+                                    OnAdornmentClick="ToggleConnectionStringVisibility" />
+                    </MudItem>
+                    
+                    <MudItem xs="12">
+                        <MudSwitch @bind-Value="_model.IsActive"
+                                 Label="Active"
+                                 Color="Color.Primary"
+                                 ThumbIcon="@(_model.IsActive ? Icons.Material.Filled.Done : Icons.Material.Filled.Close)" />
+                        <MudText Typo="Typo.caption" Class="text-muted mt-1">
+                            Enable this connection for use in the application
+                        </MudText>
+                    </MudItem>
+                </MudGrid>
+                
+                <MudDivider Class="my-6" />
+                
+                <div class="d-flex justify-space-between">
+                    <MudButton Variant="Variant.Text"
+                             StartIcon="Icons.Material.Filled.ArrowBack"
+                             OnClick="@(() => Navigation.NavigateTo("/connections"))">
+                        Back
+                    </MudButton>
+                    
+                    <div>
+                        <MudButton Variant="Variant.Outlined"
+                                 Color="Color.Secondary"
+                                 StartIcon="Icons.Material.Filled.NetworkCheck"
+                                 OnClick="TestConnection"
+                                 Disabled="_testing"
+                                 Class="mr-3">
+                            @if (_testing)
+                            {
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                                <span class="ml-2">Testing...</span>
+                            }
+                            else
+                            {
+                                <span>Test Connection</span>
+                            }
+                        </MudButton>
+                        
+                        <MudButton ButtonType="ButtonType.Submit"
+                                 Variant="Variant.Filled"
+                                 Color="Color.Primary"
+                                 StartIcon="Icons.Material.Filled.Save"
+                                 Disabled="_saving">
+                            @if (_saving)
+                            {
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                                <span class="ml-2">Saving...</span>
+                            }
+                            else
+                            {
+                                <span>@(_isEdit ? "Update" : "Save") Connection</span>
+                            }
+                        </MudButton>
+                    </div>
+                </div>
+            </EditForm>
+        </MudCardContent>
+    </MudCard>
+
+    @if (!string.IsNullOrEmpty(_connectionExample))
+    {
+        <MudCard Class="mt-6" Elevation="2">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6">
+                        <MudIcon Icon="Icons.Material.Filled.Info" Class="mr-2" />
+                        Connection String Example
+                    </MudText>
+                </CardHeaderContent>
+            </MudCardHeader>
+            <MudCardContent>
+                <MudAlert Severity="Severity.Info">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        Here's an example of a valid Azure Service Bus connection string:
+                    </MudText>
+                    <code style="background: #f5f5f5; padding: 8px; border-radius: 4px; display: block; font-family: monospace;">@_connectionExample</code>
+                    <MudText Typo="Typo.body2" Class="mt-2">
+                        You can find your connection string in the Azure Portal under your Service Bus namespace's "Shared access policies".
+                    </MudText>
+                </MudAlert>
+            </MudCardContent>
+        </MudCard>
+    }
+</MudContainer>
+
+@code {
+    [Parameter] public int? ConnectionId { get; set; }
+
+    private ConnectionModel _model = new();
+    private bool _isEdit => ConnectionId.HasValue;
+    private bool _saving = false;
+    private bool _testing = false;
+    private bool _showConnectionString = false;
+    private string _connectionExample = "Endpoint=sb://myservicebus.servicebus.windows.net/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=mykey";
+
+    public class ConnectionModel
+    {
+        [Required(ErrorMessage = "Connection name is required")]
+        [StringLength(100, ErrorMessage = "Name must be less than 100 characters")]
+        public string Name { get; set; } = string.Empty;
+
+        public string? Description { get; set; }
+
+        [Required(ErrorMessage = "Connection string is required")]
+        public string ConnectionString { get; set; } = string.Empty;
+
+        public bool IsActive { get; set; } = true;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (_isEdit && ConnectionId.HasValue)
+        {
+            await LoadConnection(ConnectionId.Value);
+        }
+    }
+
+    private async Task LoadConnection(int id)
+    {
+        try
+        {
+            var connection = await ConnectionService.GetConnectionByIdAsync(id);
+            if (connection != null)
+            {
+                _model.Name = connection.Name;
+                _model.Description = connection.Description;
+                _model.ConnectionString = connection.ConnectionString;
+                _model.IsActive = connection.IsActive;
+            }
+            else
+            {
+                Snackbar.Add("Connection not found", Severity.Error);
+                Navigation.NavigateTo("/connections");
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading connection: {ex.Message}", Severity.Error);
+            Navigation.NavigateTo("/connections");
+        }
+    }
+
+    private async Task HandleValidSubmit()
+    {
+        try
+        {
+            _saving = true;
+
+            if (_isEdit && ConnectionId.HasValue)
+            {
+                var existingConnection = await ConnectionService.GetConnectionByIdAsync(ConnectionId.Value);
+                if (existingConnection != null)
+                {
+                    existingConnection.Name = _model.Name;
+                    existingConnection.Description = _model.Description;
+                    existingConnection.ConnectionString = _model.ConnectionString;
+                    existingConnection.IsActive = _model.IsActive;
+
+                    await ConnectionService.UpdateConnectionAsync(existingConnection);
+                    Snackbar.Add("Connection updated successfully!", Severity.Success);
+                }
+            }
+            else
+            {
+                var connection = new ServiceBusConnection
+                {
+                    Name = _model.Name,
+                    Description = _model.Description,
+                    ConnectionString = _model.ConnectionString,
+                    IsActive = _model.IsActive
+                };
+
+                var createdConnection = await ConnectionService.CreateConnectionAsync(connection);
+                
+                // Log activity
+                await ActivityService.LogActivityAsync(
+                    createdConnection.Id,
+                    createdConnection.Name,
+                    ActivityType.ConnectionCreated,
+                    $"Connection '{createdConnection.Name}' created successfully"
+                );
+                
+                Snackbar.Add("Connection created successfully!", Severity.Success);
+            }
+
+            Navigation.NavigateTo("/connections");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error saving connection: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task TestConnection()
+    {
+        if (string.IsNullOrEmpty(_model.ConnectionString))
+        {
+            Snackbar.Add("Please enter a connection string first", Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            _testing = true;
+            var isValid = await ConnectionService.TestConnectionAsync(_model.ConnectionString);
+            
+            // Log test activity if we have a connection ID (for edit mode)
+            if (_isEdit && ConnectionId.HasValue)
+            {
+                await ActivityService.LogActivityAsync(
+                    ConnectionId.Value,
+                    _model.Name,
+                    ActivityType.ConnectionTested,
+                    isValid ? "Connection test successful" : "Connection test failed",
+                    null,
+                    isValid ? null : "Connection validation failed",
+                    isValid
+                );
+            }
+            
+            if (isValid)
+            {
+                Snackbar.Add("Connection test successful! ✓", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("Connection test failed. Please check your connection string.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Connection test failed: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _testing = false;
+        }
+    }
+
+    private void ToggleConnectionStringVisibility()
+    {
+        _showConnectionString = !_showConnectionString;
+    }
+}
